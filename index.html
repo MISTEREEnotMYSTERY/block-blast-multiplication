@@ -53,9 +53,15 @@ h3{margin:16px 0 4px;text-align:left}
 .pf{height:100%;background:var(--good);border-radius:7px;transition:width .4s}
 .gm{position:absolute;top:-6px;bottom:-6px;width:4px;margin-left:-2px;background:var(--btn);border-radius:2px}
 .pt{font-size:.9rem}
+.ch{display:flex;gap:4px;align-items:flex-end;margin:12px 0 8px}
+.col{flex:1;display:flex;flex-direction:column;align-items:center;min-width:0}
+.trk{width:100%;height:170px;background:var(--bg);border:1px solid #8886;border-radius:6px 6px 0 0;display:flex;align-items:flex-end;overflow:hidden}
+.bar{width:100%;animation:gr .9s ease-out}@keyframes gr{from{height:0}}
+.pv{font-size:.8rem;font-weight:600}.lb{font-size:.85rem;text-align:center}.lb span{font-size:.75rem}
+.col.on .trk{outline:3px solid var(--btn)}
 </style></head><body>
 <h1>Times Table Blast</h1>
-<div class="bar"><span>Score <b id="sc">0</b></span><span>Streak <b id="st">0</b></span><span>Quiz in <b id="qi">5</b> sets</span></div>
+<div class="bar"><span>Score <b id="sc">0</b></span><span>Best <b id="bs">0</b></span><span>Streak <b id="st">0</b></span><span>Quiz in <b id="qi">5</b> sets</span></div>
 <div id="board"></div>
 <div id="tray"></div>
 <div class="row"><button id="chg">Change selected block</button><button class="alt" id="end">End game</button></div>
@@ -66,7 +72,7 @@ const SH=[[[0,0],[0,1],[1,0],[1,1]],[[0,0],[1,0],[2,0],[3,0]],[[0,1],[1,0]],[[0,
 const COL=['#f28c28','#3b6fe0','#f2c230','#d63a3a','#4f86f7','#3aa84a','#e04848','#f2c230','#f28c28','#f5c542','#f2c230'];
 const $=id=>document.getElementById(id),rnd=n=>Math.floor(Math.random()*n),pk=a=>a[rnd(a.length)];
 const shuf=a=>{for(let i=a.length;i>1;){let j=rnd(i--);[a[i],a[j]]=[a[j],a[i]]}return a};
-let mode,G,tray,sel=null,score=0,streak=0,sets=0,log=[],busy=false,over=false;
+let best=0,rvHtml='',sumHtml='',mode,G,tray,sel=null,score=0,streak=0,sets=0,log=[],busy=false,over=false;
 const norm=c=>{let r=Math.min(...c.map(p=>p[0])),k=Math.min(...c.map(p=>p[1]));return c.map(p=>[p[0]-r,p[1]-k])};
 const rot=c=>norm(c.map(([r,k])=>[k,-r]));
 function mk(s,r){let c=SH[s];if(r)for(let i=rnd(4);i--;)c=rot(c);return{s,c,col:COL[s]}}
@@ -80,7 +86,7 @@ const bar=()=>{const N=qs.length,left=N-ans;return `<div class="pb"><div class="
 const ask=()=>{const x=qs[i];open(`<h2>${title}</h2><div>Question ${i+1} of ${qs.length}</div><div id="pb">${bar()}</div><div class="q">${x.a} × ${x.b} = <input id="an" type="number" inputmode="numeric" aria-label="Answer"></div><div id="fb"></div><button id="go">Check</button>`);
 const an=$('an'),go=$('go');an.focus();let done=false;
 const step=()=>{if(!done){if(an.value==='')return;done=true;const v=+an.value,c=x.a*x.b,good=v===c;if(good)ok++;ans++;
-log.push({t:`${x.a} × ${x.b}`,v,c,good,why:title});an.disabled=true;
+log.push({a:x.a,b:x.b,t:`${x.a} × ${x.b}`,v,c,good,why:title});an.disabled=true;
 $('fb').innerHTML=good?'<div class="ok">✔ Correct</div>':`<div class="no">✘ Answer: ${c}</div>`;$('pb').innerHTML=bar();go.textContent=i<qs.length-1?'Next':'See result';go.focus()}
 else if(++i<qs.length)ask();else{open(`<h2>${title}</h2><div class="q">${ok} / ${qs.length}</div><div>${bar()}</div><button id="go">Continue</button>`);$('go').onclick=()=>{close();res(ok)};$('go').focus()}};
 go.onclick=step;an.onkeydown=e=>{if(e.key=='Enter')step()}};ask()})}
@@ -104,7 +110,7 @@ h+=`<i data-r="${r}" data-k="${k}" class="${cls}" style="${st}"></i>`}b.innerHTM
 function render(pv){renderBoard(pv);
 $('tray').innerHTML=tray.map((p,j)=>`<div class="slot${sel===j?' sel':''}" data-j="${j}" tabindex="0" aria-label="Block ${j+1}">${p?mini(p.c,p.col):''}</div>`).join('');
 $('tray').querySelectorAll('.slot').forEach(e=>e.onpointerdown=ev=>{const j=+e.dataset.j;if(busy||!tray[j])return;ev.preventDefault();drag={j,x:ev.clientX,y:ev.clientY,moved:false,g:null}});
-$('sc').textContent=score;$('st').textContent=streak;$('qi').textContent=5-sets%5}
+$('sc').textContent=score;$('bs').textContent=Math.max(best,score);$('st').textContent=streak;$('qi').textContent=5-sets%5}
 $('board').onpointermove=e=>{const t=e.target;if(drag||sel===null||t.dataset.r===undefined)return;const r=+t.dataset.r,k=+t.dataset.k,p=tray[sel];
 renderBoard({cells:p.c.map(([a,b])=>[r+a,k+b]),ok:fits(p.c,r,k),col:p.col})};
 $('board').onclick=e=>{const t=e.target;if(busy||sel===null||t.dataset.r===undefined)return;place(sel,+t.dataset.r,+t.dataset.k)};
@@ -143,16 +149,21 @@ if(s>=7){const opts=s==10?others:shuf(others).slice(0,3);const[c]=await choose(s
 else $('msg').textContent=`You needed 7 out of 10. Block not changed.`;sel=null;render();await check()}
 $('chg').onclick=async()=>{if(busy)return;busy=true;await change();busy=false};
 $('end').onclick=()=>{if(!busy)finish()};
-async function finish(){if(over)return;over=true;const bad=log.filter(x=>!x.good),good=log.filter(x=>x.good),acc=log.length?Math.round(good.length/log.length*100):0;
-open(`<h2>Game over</h2><div class="big" id="fs">0</div><div>points</div><div class="acc" id="fa">0%</div><div>accuracy, ${good.length} of ${log.length} correct</div><div id="rv"></div>`);
+async function finish(){if(over)return;over=true;const newBest=score>best,prevBest=best;if(newBest){try{localStorage.setItem('ttb-'+mode,score)}catch(e){}best=score}const bad=log.filter(x=>!x.good),good=log.filter(x=>x.good),acc=log.length?Math.round(good.length/log.length*100):0;
+open(`<h2>Game over</h2><div class="big" id="fs">0</div><div>points</div><div class="${newBest?'ok':''}">${newBest?'🏆 New high score!':'High score: '+prevBest}</div><div class="acc" id="fa">0%</div><div>accuracy, ${good.length} of ${log.length} correct</div><div id="rv"></div>`);
 const tick=(el,to,suf,ms)=>new Promise(res=>{const t0=performance.now();const f=now=>{const p=Math.min(1,(now-t0)/ms);el.textContent=Math.round(to*(1-Math.pow(1-p,3)))+suf;if(p<1)requestAnimationFrame(f);else{el.classList.add('pop');res()}};requestAnimationFrame(f)});
 await tick($('fs'),score,'',1600);await tick($('fa'),acc,'%',900);await wait(400);
 const row=x=>`<tr><td${x.good?'':' class="mq"'}>${x.t}</td><td>${x.v}</td><td><b>${x.c}</b></td><td class="${x.good?'ok':'no'}" style="font-size:1rem">${x.good?'✔':'✘'}</td></tr>`;
 const tbl=(h,a)=>a.length?`<div><h3>${h} (${a.length})</h3><table><tr><th>Question</th><th>Your answer</th><th>Correct answer</th><th></th></tr>${a.map(row).join('')}</table></div>`:'';
-$('rv').innerHTML=(log.length?tbl('Mistakes',bad)+tbl('Correct',good):'<p>No questions answered yet.</p>')+'<p><button id="ag">Play again</button></p>';$('ag').onclick=start}
+sumHtml=`<h2>Game over</h2><div class="big">${score}</div><div>points</div><div class="acc">${acc}%</div><div>accuracy, ${good.length} of ${log.length} correct</div>`;rvHtml=(log.length?tbl('Mistakes',bad)+tbl('Correct',good):'<p>No questions answered yet.</p>')+'<p><button id="an">Next: error analysis →</button></p>';$('rv').innerHTML=rvHtml;wireRv()}
+const wireRv=()=>{$('an').onclick=analysis};
+function analysis(){const rows=[];for(let n=2;n<=10;n++){let t=0,c=0;log.forEach(x=>{if(x.a==n||x.b==n){t++;if(x.good)c++}});rows.push({n,t,c,p:t?Math.round(c/t*100):null})}
+open(`<h2>Error analysis</h2><p style="font-size:.9rem">Each question counts for both times tables in it (6 × 2 counts for the 6 and the 2 times tables). Bar height shows the percentage correct (red is 50% or below, green is 100%).</p><div class="ch">${rows.map(r=>`<div class="col" data-n="${r.n}" tabindex="0" role="button" aria-label="Show mistakes for the ${r.n} times table" style="cursor:pointer"><div class="pv">${r.p===null?'-':r.p+'%'}</div><div class="trk"><div class="bar" style="height:${r.p||0}%;background:hsl(${Math.max(0,(r.p||0)-50)*2.4} 80% 48%)"></div></div><div class="lb"><b>${r.n}</b>×<br><span>${r.c}/${r.t}</span></div></div>`).join('')}</div><div id="mp" style="text-align:left;min-height:40px"><p style="font-size:.9rem">Tap a bar to see the mistakes for that times table.</p></div><p class="row"><button class="alt" id="bk">Back to questions</button><button id="ag">Play again</button></p>`);
+$('m').querySelectorAll('.col').forEach(e=>{e.onkeydown=ev=>{if(ev.key=='Enter')e.click()};e.onclick=()=>{const n=+e.dataset.n,ms=log.filter(x=>!x.good&&(x.a==n||x.b==n));$('m').querySelectorAll('.col').forEach(c=>c.classList.toggle('on',c===e));$('mp').innerHTML=`<h3 style="margin-top:4px">Mistakes with the ${n} times table (${ms.length})</h3>`+(ms.length?`<table><tr><th>Question</th><th>Your answer</th><th>Correct</th></tr>${ms.map(x=>`<tr><td class="mq">${x.t}</td><td>${x.v}</td><td><b>${x.c}</b></td></tr>`).join('')}</table>`:(log.some(x=>x.a==n||x.b==n)?'<p class="ok" style="font-size:1rem">No mistakes here, well done!</p>':'<p>No questions attempted yet.</p>'))}});
+$('bk').onclick=()=>{open(sumHtml+'<div id="rv">'+rvHtml+'</div>');wireRv()};$('ag').onclick=start}
 function start(){open(`<h2>Times Table Blast</h2><p>Place blocks to clear rows and columns. Answer times-table questions to pick your blocks, swap a block or save your streak. Swap blocks early: once no block fits, the game ends.</p>
 <div class="row"><button id="sm">Standard mode</button><button class="alt" id="hm">Difficult mode</button></div><p style="font-size:.9rem">Difficult mode has no questions with 2 or 10.</p>`);
-const go=m=>{mode=m;G=[...Array(8)].map(()=>Array(8).fill(null));score=streak=sets=0;setClear=false;log=[];sel=null;over=false;deal();close();render()};
+const go=m=>{mode=m;try{best=+localStorage.getItem('ttb-'+m)||0}catch(e){best=0}G=[...Array(8)].map(()=>Array(8).fill(null));score=streak=sets=0;setClear=false;log=[];sel=null;over=false;deal();close();render()};
 $('sm').onclick=()=>go('std');$('hm').onclick=()=>go('hard')}
 G=[...Array(8)].map(()=>Array(8).fill(null));tray=[];render();start();
 </script></body></html>
